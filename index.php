@@ -1,5 +1,5 @@
 <?php require 'inc.php';
-$st = req('SELECT COUNT(*) n, COALESCE(SUM(stock),0) u, COALESCE(SUM(stock*prix),0) v, COALESCE(SUM(stock<?),0) f FROM articles', [SEUIL])->fetch();
+$st = req('SELECT COUNT(*) n, COALESCE(SUM(stock),0) u, COALESCE(SUM(stock*prix),0) v, COALESCE(SUM(stock<?),0) f FROM articles WHERE actif=1', [SEUIL])->fetch();
 $jour = req("SELECT COALESCE(SUM(quantite),0) q, COALESCE(SUM(quantite*prix_unitaire),0) t FROM mouvements WHERE type='vente' AND DATE(date_mvt)=CURDATE()")->fetch();
 $ventes = req("SELECT DATE(date_mvt) d, SUM(quantite*prix_unitaire) t FROM mouvements WHERE type='vente' AND date_mvt>=CURDATE()-INTERVAL 6 DAY GROUP BY d")->fetchAll(PDO::FETCH_KEY_PAIR);
 $max = max([1, ...array_values($ventes)]);

@@ -9,13 +9,25 @@ $_SESSION['jeton'] ??= bin2hex(random_bytes(16));
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !hash_equals($_SESSION['jeton'], $_POST['jeton'] ?? '')) exit('Session expirée, rechargez la page.');
 
 $db->exec('CREATE TABLE IF NOT EXISTS utilisateurs (id INT AUTO_INCREMENT PRIMARY KEY, login VARCHAR(50) NOT NULL UNIQUE, mdp VARCHAR(255) NOT NULL)');
-if (!defined('PUBLIQUE') && empty($_SESSION['user'])) { header('Location: login.php'); exit; }
+// Mise à jour automatique de la base
+if (!$db->query("SHOW COLUMNS FROM utilisateurs LIKE 'role'")->fetch()) $db->exec("ALTER TABLE utilisateurs ADD role VARCHAR(10) NOT NULL DEFAULT 'user'");
+if (!$db->query("SHOW COLUMNS FROM articles LIKE 'actif'")->fetch()) $db->exec('ALTER TABLE articles ADD actif TINYINT NOT NULL DEFAULT 1');
+// S'il n'y a aucun admin, le premier compte le devient
+if (!$db->query("SELECT 1 FROM utilisateurs WHERE role='admin'")->fetch()) $db->exec("UPDATE utilisateurs SET role='admin' ORDER BY id LIMIT 1");
+
+$moi = null;
+if (!empty($_SESSION['user'])) {
+    $s = $db->prepare('SELECT * FROM utilisateurs WHERE login=?'); $s->execute([$_SESSION['user']]); $moi = $s->fetch();
+    if (!$moi) unset($_SESSION['user']);
+}
+if (!defined('PUBLIQUE') && !$moi) { header('Location: login.php'); exit; }
+function admin() { global $moi; return $moi && $moi['role'] === 'admin'; }
 
 function dh($n) { return number_format((float)$n, 2, ',', ' ').' DH'; }
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function jeton() { return '<input type="hidden" name="jeton" value="'.$_SESSION['jeton'].'">'; }
 function req($sql, $p = []) { global $db; $s = $db->prepare($sql); $s->execute($p); return $s; }
-function article($code) { return req('SELECT * FROM articles WHERE code_barre=?', [trim($code)])->fetch(); }
+function article($code) { return req('SELECT * FROM articles WHERE actif=1 AND code_barre=?', [trim($code)])->fetch(); }
 function retour($page, $msg, $type = 'success') { $_SESSION['flash'] = [$type, $msg]; header("Location: $page"); exit; }
 
 // Modifie le stock et enregistre le mouvement. Renvoie false si le stock est insuffisant.
@@ -38,7 +50,7 @@ function haut($titre) { ?>
 <a class="navbar-brand fw-bold" href="index.php">Stock IT</a>
 <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#menu"><span class="navbar-toggler-icon"></span></button>
 <div class="collapse navbar-collapse" id="menu"><div class="navbar-nav">
-<?php if (!empty($_SESSION['user'])) foreach ([['index','speedometer2','Tableau de bord'],['vente','cart3','Vente'],['mouvement','arrow-left-right','Entrées / sorties'],['articles','pc-display','Articles'],['logout','box-arrow-right','Déconnexion']] as [$p,$i,$l]): ?>
+<?php if (!empty($_SESSION['user'])) foreach ([['index','speedometer2','Tableau de bord'],['vente','cart3','Vente'],['mouvement','arrow-left-right','Entrées / sorties'],['articles','pc-display','Articles'],...(admin() ? [['utilisateurs','people','Utilisateurs']] : []),['logout','box-arrow-right','Déconnexion']] as [$p,$i,$l]): ?>
 <a class="nav-link <?= basename($_SERVER['PHP_SELF'])==="$p.php" ? 'actif' : '' ?>" href="<?= $p ?>.php"><i class="bi bi-<?= $i ?>"></i> <?= $l ?></a>
 <?php endforeach ?></div></div></div></nav>
 <main class="container py-4"><h1 class="h3 mb-3"><?= h($titre) ?></h1>
@@ -46,7 +58,7 @@ function haut($titre) { ?>
 }
 
 function bas() {
-    $faibles = empty($_SESSION['user']) ? [] : req('SELECT nom,stock FROM articles WHERE stock<? ORDER BY stock', [SEUIL])->fetchAll(); ?>
+    $faibles = empty($_SESSION['user']) ? [] : req('SELECT nom,stock FROM articles WHERE actif=1 AND stock<? ORDER BY stock', [SEUIL])->fetchAll(); ?>
 </main>
 <?php if ($faibles): ?>
 <footer class="alerte"><strong><i class="bi bi-exclamation-triangle-fill"></i> Attention, stock faible (moins de <?= SEUIL ?>) :</strong>

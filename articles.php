@@ -1,35 +1,48 @@
 <?php require 'inc.php';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $code = trim($_POST['code']); $nom = trim($_POST['nom']);
-    $prix = (float)$_POST['prix']; $q = max(0, (int)$_POST['stock']);
-    if ($code === '' || $nom === '' || $prix < 0) retour('articles.php', 'Vérifiez le code-barres, le nom et le prix.', 'danger');
-    $a = article($code);
-    if ($a) {
-        req('UPDATE articles SET nom=?,categorie=?,prix=? WHERE id=?', [$nom, trim($_POST['categorie']), $prix, $a['id']]);
-        retour('articles.php', 'Article modifié (le stock se change dans Entrées / sorties).');
+    if (!admin()) retour('articles.php', 'Réservé à l’administrateur.', 'danger');
+    if (isset($_POST['supprimer'])) {
+        req('UPDATE articles SET actif=0 WHERE id=?', [$_POST['supprimer']]);
+        retour('articles.php', 'Article supprimé (historique conservé).');
     }
-    req('INSERT INTO articles(code_barre,nom,categorie,prix) VALUES(?,?,?,?)', [$code, $nom, trim($_POST['categorie']), $prix]);
+    $id = (int)$_POST['id']; $code = trim($_POST['code']); $nom = trim($_POST['nom']);
+    $prix = (float)$_POST['prix']; $q = max(0, (int)($_POST['stock'] ?? 0));
+    if ($code === '' || $nom === '' || $prix < 0) retour('articles.php', 'Vérifiez le code-barres, le nom et le prix.', 'danger');
+    $autre = req('SELECT * FROM articles WHERE code_barre=? AND id<>?', [$code, $id])->fetch();
+    if ($autre && ($id || $autre['actif'])) retour('articles.php', 'Ce code-barres est déjà utilisé.', 'danger');
+    $v = [$code, $nom, trim($_POST['categorie']), $prix];
+    if ($id) {
+        req('UPDATE articles SET code_barre=?,nom=?,categorie=?,prix=? WHERE id=?', [...$v, $id]);
+        retour('articles.php', 'Article modifié.');
+    }
+    if ($autre) req('UPDATE articles SET code_barre=?,nom=?,categorie=?,prix=?,actif=1 WHERE id=?', [...$v, $autre['id']]);
+    else req('INSERT INTO articles(code_barre,nom,categorie,prix) VALUES(?,?,?,?)', $v);
     if ($q) mouvement(article($code), 'entree', $q);
     retour('articles.php', 'Article ajouté.');
 }
+$e = req('SELECT * FROM articles WHERE actif=1 AND id=?', [$_GET['id'] ?? 0])->fetch() ?: [];
 $r = '%'.($_GET['r'] ?? '').'%';
-$liste = req('SELECT * FROM articles WHERE nom LIKE ? OR code_barre LIKE ? OR categorie LIKE ? ORDER BY nom', [$r, $r, $r]);
+$liste = req('SELECT * FROM articles WHERE actif=1 AND (nom LIKE ? OR code_barre LIKE ? OR categorie LIKE ?) ORDER BY nom', [$r, $r, $r]);
 haut('Articles'); ?>
-<form method="post" class="card card-body mb-3"><?= jeton() ?><div class="row g-2">
-<div class="col-md-3"><input id="code" name="code" class="form-control" placeholder="Scanner le code-barres" required autofocus></div>
-<div class="col-md-3"><input name="nom" class="form-control" placeholder="Nom" required></div>
-<div class="col-md-2"><input name="categorie" class="form-control" placeholder="Catégorie"></div>
-<div class="col-md-2"><input name="prix" type="number" step="0.01" min="0" class="form-control" placeholder="Prix (DH)" required></div>
-<div class="col-md-1"><input name="stock" type="number" min="0" class="form-control" placeholder="Qté"></div>
-<div class="col-md-1"><button class="btn btn-primary w-100">OK</button></div></div></form>
+<?php if (admin()): ?>
+<form method="post" action="articles.php" class="card card-body mb-3"><?= jeton() ?><input type="hidden" name="id" value="<?= $e['id'] ?? 0 ?>"><div class="row g-2">
+<div class="col-md-3"><input id="code" name="code" class="form-control" placeholder="Code-barres (scanner)" value="<?= h($e['code_barre'] ?? '') ?>" required autofocus></div>
+<div class="col-md-3"><input name="nom" class="form-control" placeholder="Nom de l’article" value="<?= h($e['nom'] ?? '') ?>" required></div>
+<div class="col-md-2"><input name="categorie" class="form-control" placeholder="Catégorie" value="<?= h($e['categorie'] ?? '') ?>"></div>
+<div class="col-md-2"><input name="prix" type="number" step="0.01" min="0" class="form-control" placeholder="Prix (DH)" value="<?= h($e['prix'] ?? '') ?>" required></div>
+<?php if (!$e): ?><div class="col-md-1"><input name="stock" type="number" min="0" class="form-control" placeholder="Qté"></div><?php endif ?>
+<div class="col-md-1"><button class="btn btn-primary w-100"><?= $e ? 'Modifier' : 'Ajouter' ?></button></div></div>
+<?php if ($e): ?><a href="articles.php" class="mt-2">Annuler la modification</a><?php endif ?></form>
+<?php endif ?>
 <form class="mb-2"><input name="r" class="form-control" placeholder="Rechercher puis Entrée" value="<?= h($_GET['r'] ?? '') ?>"></form>
 <div class="table-responsive"><table class="table table-hover bg-white">
-<tr><th>Code-barres</th><th>Nom</th><th>Catégorie</th><th>Prix</th><th>Stock</th></tr>
+<tr><th>Code-barres</th><th>Nom</th><th>Catégorie</th><th>Prix</th><th>Stock</th><th></th></tr>
 <?php foreach ($liste as $a): ?>
-<tr class="<?= $a['stock'] < SEUIL ? 'table-danger' : '' ?>"><td><?= h($a['code_barre']) ?></td><td><?= h($a['nom']) ?></td><td><?= h($a['categorie']) ?></td><td><?= number_format($a['prix'], 2, ',', ' ') ?> DH</td><td><?= $a['stock'] ?></td></tr>
+<tr class="<?= $a['stock'] < SEUIL ? 'table-danger' : '' ?>"><td><?= h($a['code_barre']) ?></td><td><?= h($a['nom']) ?></td><td><?= h($a['categorie']) ?></td><td><?= dh($a['prix']) ?></td><td><?= $a['stock'] ?></td><td class="text-end">
+<?php if (admin()): ?><a href="articles.php?id=<?= $a['id'] ?>" class="btn btn-sm btn-outline-primary">Modifier</a>
+<form method="post" class="d-inline" onsubmit="return confirm('Supprimer cet article ?')"><?= jeton() ?><button name="supprimer" value="<?= $a['id'] ?>" class="btn btn-sm btn-outline-danger">Supprimer</button></form><?php endif ?></td></tr>
 <?php endforeach ?></table></div>
 <script>
-// Le lecteur envoie "Entrée" après le code : on passe au champ suivant
-document.getElementById('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.form.nom.focus(); } });
+document.getElementById('code')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.form.nom.focus(); } });
 </script>
 <?php bas();

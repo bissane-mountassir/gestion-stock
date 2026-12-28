@@ -1,5 +1,5 @@
 <?php
-session_start();
+session_name('STOCKSESS'); session_start();
 const SEUIL = 10;
 $db = new PDO('mysql:host=localhost;dbname=stock_info;charset=utf8mb4', 'root', '', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

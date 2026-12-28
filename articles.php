@@ -13,6 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $v = [$code, $nom, trim($_POST['categorie']), $prix];
     if ($id) {
         req('UPDATE articles SET code_barre=?,nom=?,categorie=?,prix=? WHERE id=?', [...$v, $id]);
+        if ($q) {
+            mouvement(article($code), 'entree', $q);
+            retour('bon.php?op='.num_operation(), "Article modifié, $q unité(s) ajoutée(s) au stock.");
+        }
         retour('articles.php', 'Article modifié.');
     }
     if ($autre) req('UPDATE articles SET code_barre=?,nom=?,categorie=?,prix=?,actif=1 WHERE id=?', [...$v, $autre['id']]);
@@ -30,9 +34,9 @@ haut('Articles'); ?>
 <div class="col-md-3"><input name="nom" class="form-control" placeholder="Nom de l’article" value="<?= h($e['nom'] ?? '') ?>" required></div>
 <div class="col-md-2"><input name="categorie" class="form-control" placeholder="Catégorie" value="<?= h($e['categorie'] ?? '') ?>"></div>
 <div class="col-md-2"><input name="prix" type="number" step="0.01" min="0" class="form-control" placeholder="Prix (DH)" value="<?= h($e['prix'] ?? '') ?>" required></div>
-<?php if (!$e): ?><div class="col-md-1"><input name="stock" type="number" min="0" class="form-control" placeholder="Qté"></div><?php endif ?>
+<div class="col-md-1"><input name="stock" type="number" min="0" class="form-control" placeholder="<?= $e ? '+ Qté' : 'Qté' ?>" title="<?= $e ? 'Quantité à ajouter au stock' : 'Quantité de départ' ?>"></div>
 <div class="col-md-1"><button class="btn btn-primary w-100"><?= $e ? 'Modifier' : 'Ajouter' ?></button></div></div>
-<?php if ($e): ?><a href="articles.php" class="mt-2">Annuler la modification</a><?php endif ?></form>
+<?php if ($e): ?><a href="articles.php" class="mt-2">Annuler la modification</a><small class="text-muted">Stock actuel : <?= $e['stock'] ?>. Saisissez dans « + Qté » le nombre d’unités à ajouter.</small><?php endif ?></form>
 <?php endif ?>
 <form class="mb-2"><input name="r" class="form-control" placeholder="Rechercher puis Entrée" value="<?= h($_GET['r'] ?? '') ?>"></form>
 <div class="table-responsive"><table class="table table-hover bg-white">

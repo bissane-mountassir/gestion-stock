@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $db->commit();
         $_SESSION['panier'] = [];
-        retour('vente.php', 'Vente enregistrée.');
+        retour('bon.php?op='.num_operation(), 'Vente enregistrée.');
     }
 }
 haut('Vente'); $total = 0; ?>

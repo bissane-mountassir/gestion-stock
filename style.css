@@ -10,3 +10,4 @@ body { background:#f3f6f8; padding-bottom:130px; }
 .graphe { display:flex; align-items:flex-end; gap:8px; text-align:center; overflow-x:auto; }
 .graphe div { flex:1; display:flex; flex-direction:column; }
 .graphe span { background:#0f5e63; border-radius:4px 4px 0 0; }
+@media print { .barre, .alerte, .no-print, .alert { display:none !important; } body { background:#fff; padding:0; } }

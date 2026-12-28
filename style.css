@@ -11,3 +11,6 @@ body { background:#f3f6f8; padding-bottom:130px; }
 .graphe div { flex:1; display:flex; flex-direction:column; }
 .graphe span { background:#0f5e63; border-radius:4px 4px 0 0; }
 @media print { .barre, .alerte, .no-print, .alert { display:none !important; } body { background:#fff; padding:0; } }
+/* Connexion centree */
+main:has(form.card > input[name="mdp"]) { max-width:420px; margin:0 auto; padding-top:12vh !important; text-align:center; }
+main:has(form.card > input[name="mdp"]) form { width:100%; }
